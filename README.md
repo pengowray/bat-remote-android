@@ -20,7 +20,7 @@ by a connection the app owns:
 
 Android 12 or later.
 
-## Status: connects to an X8; the screen-off test has only begun
+## Status: connects to an X8 and keeps the connection with the screen off, on USB power
 
 Version 0.1 was built on 2026-12-10 and installed over USB on a Pixel 6a with Android 17.
 
@@ -32,8 +32,13 @@ Seen on that phone with an X8 (bat firmware, AK-BT1 adapter) on 2026-12-10:
 - The adapter gave a packet size (MTU) of 247. Android did not ask to pair.
 - The page got the Remote code from the X8 and unlocked with it. The notification showed
   "Connected to X8", "Stopped", and the Record and Disconnect buttons.
-- With the screen off for 3 min the connection stayed up. The phone was on USB power, which
-  keeps Android from its deeper sleep, so this is not yet the test on battery.
+- One connection lasted from 09:46 to 10:53 (67 min) with no drop in the connection log.
+  The screen was off for most of that time, the longest stretch being 38 min (10:12 to 10:50).
+  The phone was on USB power, which keeps Android from its deeper sleep, so this is not yet
+  the test on battery.
+
+Not yet tried with the X8: Record and Stop from the notification, a reconnect after a drop
+or after walking out of range, the same on battery, and the sound tabs.
 
 Tested on the PC:
 
