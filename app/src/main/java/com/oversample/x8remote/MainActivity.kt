@@ -91,10 +91,28 @@ class MainActivity : Activity(), LinkHub.Page {
             override fun onPageFinished(view: WebView, url: String) {
                 loaded = true
             }
+
+            /* Android ended the page's process, for memory or after a crash. The connection
+               is LinkHub's and stays; the screen is made again with a new page, which
+               attaches to it. */
+            override fun onRenderProcessGone(view: WebView, detail: android.webkit.RenderProcessGoneDetail): Boolean {
+                LinkHub.log("The page's process ended" + if (detail.didCrash()) " with a crash" else "")
+                loaded = false
+                recreate()
+                return true
+            }
         }
         web.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
                 withLocationPermission { granted -> callback.invoke(origin, granted, false) }
+            }
+        }
+
+        /* Back goes through the page's own history first (the bar's jumps), then leaves the app.
+           The connection is LinkHub's and is kept. */
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT) {
+                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
             }
         }
 
@@ -134,16 +152,19 @@ class MainActivity : Activity(), LinkHub.Page {
         super.onStop()
     }
 
+    /* Android 12. Later versions use the callback registered in onCreate. */
+    @SuppressLint("GestureBackNavigation")
+    @Deprecated("Android 12 calls this one")
+    override fun onBackPressed() {
+        if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
+    }
+
     override fun onDestroy() {
         if (LinkHub.page === this) LinkHub.page = null
         web.destroy()
         super.onDestroy()
     }
 
-    @Deprecated("Back goes through the page's own history first")
-    override fun onBackPressed() {
-        if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
-    }
 
     /* To the page. */
 

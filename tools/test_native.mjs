@@ -26,7 +26,7 @@ function page(start = idle, stored = null) {
     if (stored) kept.set('x8-devices', JSON.stringify(stored));
     const listeners = {};
     const button = { textContent: 'Connect to X8', clicks: 0, closest: (selector) => selector === '#bt-connect' ? button : null };
-    button.click = () => { button.clicks += 1; (listeners.click || []).forEach((listener) => listener({ target: button })); };
+    button.click = () => { button.clicks += 1; (listeners.click || []).slice().forEach((listener) => listener({ target: button })); };
     class Storage {
         getItem(key) { return kept.has(key) ? kept.get(key) : null; }
         setItem(key, value) { kept.set(key, String(value)); }
@@ -57,6 +57,8 @@ function page(start = idle, stored = null) {
     return {
         calls, events, handlers, button, P,
         set: (next) => { state = next; P.state(next); },
+        /* An event of the user's on the page, with the tab's handler for it. */
+        fire: (name, tabHandler) => { (listeners[name] || []).forEach((listener) => listener({ target: {} })); tabHandler(); },
         only: (name) => calls.filter((call) => call[0] === name)
     };
 }
@@ -172,7 +174,9 @@ test('packets reach the tab parsed, until the connection ends', async () => {
     const transport = '4452202000810000000000000000';
     p.P.packets([transport, transport]);
     assert.deepEqual(p.events, ['transport', 'transport']);
-    link.disconnect();
+    /* The tab's own handler for a press of Disconnect. */
+    document.addEventListener('click', () => link.disconnect());
+    p.button.click();
     assert.deepEqual(p.only('disconnect'), [['disconnect']]);
     p.P.packets([transport]);
     assert.deepEqual(p.events, ['transport', 'transport', 'disconnected']);
@@ -257,4 +261,25 @@ test('a connection the tab has not asked for is attached with the Connect button
     other.set(ready());
     await tick(2700);
     assert.equal(other.button.clicks, 0);
+});
+
+test('the tab ending a connection by itself leaves the app\'s connection up', async () => {
+    const p = page(ready());
+    const link = await B.connect(p.handlers, { deviceId: ADDRESS });
+    /* As when the X8 does not answer the tab's status request in 2 s. */
+    await link.disconnect();
+    assert.deepEqual(p.events, ['disconnected']);
+    assert.equal(p.only('disconnect').length, 0);
+    await assert.rejects(link.send(B.batStatus()), /ended/);
+    const again = await B.connect(p.handlers, { deviceId: ADDRESS, knownOnly: true });
+    assert.equal(again.id, ADDRESS);
+    assert.equal(p.only('connect').length, 0);
+});
+
+test('choosing another X8 in the list ends the app\'s connection', async () => {
+    const p = page(ready());
+    const link = await B.connect(p.handlers, { deviceId: ADDRESS });
+    /* The tab ends the connection from the list's change event. */
+    p.fire('change', () => link.disconnect());
+    assert.deepEqual(p.only('disconnect'), [['disconnect']]);
 });

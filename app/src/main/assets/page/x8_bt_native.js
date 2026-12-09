@@ -25,6 +25,10 @@
    tab has no connection to end), so a press of #bt-connect that neither calls connect()
    nor ends a connection is taken as Disconnect.
 
+   The tab ends a connection by itself when the X8 is slow to answer. That must not end the
+   app's connection, so the connection's disconnect() reaches the app only while the page
+   is handling something the user did.
+
    The app calls X8NativePage.state, packets, sent, chosen, cancelled, refused and shown.
    tools/test_native.mjs tests this file with a fake X8NativeHost. */
 (function (root) {
@@ -64,6 +68,8 @@
     let nextSend = 1;
     const sends = new Map();
     let attachTimer = null;
+    /* True while a press, a choice or a key of the user's is being handled by the page. */
+    let userActing = false;
 
     /* The Remote codes, read from the page's remembered X8s (x8_devices.js): the app
        unlocks with them when it reconnects while the page is hidden. */
@@ -122,10 +128,15 @@
         attached = mine;
         return {
             send: function (packets) { return send(mine, packets); },
+            /* Only the user ends the app's connection: with Disconnect, or by choosing another
+               X8 in the list. The tab also calls this by itself, when a status request gets no
+               answer in 2 s (openLink in x8_bt_tab.js); in a browser that drops one try. Here it
+               only detaches the tab, and the app's connection and its reconnecting go on. */
             disconnect: function () {
                 if (attached !== mine) return Promise.resolve();
                 attached = null;
-                host.disconnect();
+                if (userActing) host.disconnect();
+                else attachLater();
                 if (handlers.disconnected) handlers.disconnected();
                 return Promise.resolve();
             },
@@ -270,6 +281,13 @@
     B.supported = function () { return true; };
     B.available = function () { return Promise.resolve(Boolean(host.adapterOn())); };
     B.connect = connect;
+
+    ['click', 'change', 'input', 'keydown'].forEach(function (name) {
+        root.document.addEventListener(name, function () {
+            userActing = true;
+            root.setTimeout(function () { userActing = false; }, 0);
+        }, true);
+    });
 
     root.document.addEventListener('click', function (event) {
         const button = event.target && event.target.closest ? event.target.closest('#bt-connect') : null;

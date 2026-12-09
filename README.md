@@ -28,8 +28,8 @@ Tested on the PC:
   in the firmware's `docs/BLUETOOTH.md`; credits; one send as one write; the unlock after each
   connect; a wrong code sent once; reconnecting for hours while the X8 is away; Bluetooth
   off and on; the packets that are never written.
-- The page's bridge script (`node --test tools/test_native.mjs`, 17 tests) with a stub of the app.
-- The APK builds, is signed, and holds the page.
+- The page's bridge script (`node --test tools/test_native.mjs`, 19 tests) with a stub of the app.
+- The APK builds, is signed, and holds the page. Android lint reports no errors.
 
 Not tested at all:
 

@@ -26,15 +26,16 @@ class LinkService : Service() {
             LinkHub.core.stop()
             return START_NOT_STICKY
         }
-        if (LinkHub.state.phase == Phase.IDLE) {
-            /* Started again by Android after the app was closed: there is no connection to keep. */
-            stopSelf()
-            return START_NOT_STICKY
-        }
+        /* Android ends an app whose service was started with startForegroundService and
+           stops before it calls startForeground, so that call comes first, also when the
+           connection has ended meanwhile. */
         try {
             startForeground(NOTIFICATION, notification(this, LinkHub.state), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             running = true
+            starting = false
+            if (LinkHub.state.phase == Phase.IDLE) stopSelf()
         } catch (error: RuntimeException) {
+            starting = false
             /* Android refuses a start from the background, or without the Bluetooth
                permission. The connection goes on for as long as the app is on screen. */
             LinkHub.log("The notification could not be shown: ${error.message}")
@@ -53,15 +54,19 @@ class LinkService : Service() {
         private const val NOTIFICATION = 1
         private const val ACTION_DISCONNECT = "com.oversample.x8remote.DISCONNECT"
         private var running = false
+        private var starting = false
 
         /** Starts, updates or ends the notification for `state`. */
         fun show(context: Context, state: LinkState) {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (state.phase == Phase.IDLE) {
-                context.stopService(Intent(context, LinkService::class.java))
+                /* A service that is still starting stops itself in onStartCommand. */
+                if (running) context.stopService(Intent(context, LinkService::class.java))
                 return
             }
+            if (starting) return
             if (!running) {
+                starting = true
                 manager.createNotificationChannel(
                     NotificationChannel(CHANNEL, context.getString(R.string.channel_name), NotificationManager.IMPORTANCE_LOW).apply {
                         description = context.getString(R.string.channel_description)
@@ -71,6 +76,7 @@ class LinkService : Service() {
                 try {
                     context.startForegroundService(Intent(context, LinkService::class.java))
                 } catch (error: RuntimeException) {
+                    starting = false
                     LinkHub.log("The notification could not be started: ${error.message}")
                 }
             } else {
