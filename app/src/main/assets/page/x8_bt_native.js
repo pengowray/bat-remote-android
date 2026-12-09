@@ -22,7 +22,7 @@
      a drop and attaches to the new connection.
 
    The tab has three hooks for this file (x8_bt_tab.js, "For a host that keeps the
-   connection itself"); the build fails if the page's copy has none of them:
+   connection itself"); the build fails if the page's copy lacks one of them:
    - X8Bluetooth.onUserDisconnect is called when the user ends the connection or the
      tries to get it back: with Disconnect, or by choosing another X8. Only that ends the
      app's connection. The tab also ends a connection by itself when the X8 is slow to
