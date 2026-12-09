@@ -88,12 +88,10 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
     private var lastUnlockTime = 0L
 
     /* Record and Stop from the notification. */
-    private var batFirmware = false
-    private var locationPacket: ByteArray? = null
-    private var startArgument = 0
-    private var watching: ((ByteArray) -> Unit)? = null
-    private var cancelCommandTimer: (() -> Unit)? = null
-    private var commandRun = 0
+    private val take = TakeCommands(
+        clock, events::log, { state }, { command -> set(state.copy(command = command)) },
+        { packet, done -> enqueueFifo(listOf(packet), done) }
+    )
 
     /* Tries to connect. */
     private var triesLeft = 0
@@ -187,14 +185,9 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
             Packets.refusal(packet)?.let { return done(it) }
         }
         for (packet in packets) {
+            take.pageSent(packet)
             when (Packets.settingNumber(packet)) {
                 Packets.BAT_STREAM -> if (Packets.u8(packet, 3) == Packets.KIND_SET) streamBits = Packets.u8(packet, 6) and 3
-                /* What the page last sent with a command goes with the notification's too:
-                   the location, and whether the headphones are muted for the take. */
-                Packets.BAT_LOCATION -> if (Packets.u8(packet, 3) == Packets.KIND_SET) locationPacket = packet.copyOf()
-                Packets.BAT_COMMAND -> if (Packets.u8(packet, 3) == Packets.KIND_SET && Packets.u8(packet, 12) == Packets.COMMAND_START) {
-                    startArgument = Packets.u8(packet, 13)
-                }
                 Packets.BAT_UNLOCK -> if (Packets.u8(packet, 3) == Packets.KIND_SET) {
                     val time = (Packets.u16(packet, 6).toLong() shl 16) or Packets.u16(packet, 8).toLong()
                     lastUnlockTime = maxOf(lastUnlockTime, time)
@@ -262,7 +255,7 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
                 set(state.copy(recorder = Recorder.of(code), command = state.command?.takeIf { it.fault == null }))
             }
             if (opening?.invoke(packet) == true) continue
-            watching?.invoke(packet)
+            take.fromX8(packet)
             /* The page unlocks with a code typed or given later, and asks for the status
                every 2 s, so the status keeps the lock's state current. */
             if (state.phase == Phase.READY && Packets.settingNumber(packet) == Packets.BAT_STATUS && Packets.u8(packet, 3) == Packets.KIND_FROM_X8) {
@@ -335,12 +328,7 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         if (up || state.phase != Phase.IDLE) radio.close()
         up = false
         opening = null
-        watching = null
-        commandRun += 1
-        cancelCommandTimer?.invoke()
-        cancelCommandTimer = null
-        batFirmware = false
-        locationPacket = null
+        take.connectionEnded()
         writing?.done?.invoke("The connection to the X8 ended.")
         writing = null
         writes.toList().forEach {
@@ -376,7 +364,7 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
        locked X8 reads only the first packet of a write. */
     private fun askStatus() {
         ask(Packets.batStatus(), Packets.BAT_STATUS, sendFailed = { radioDown(it) }) { reply ->
-            batFirmware = reply != null && !Packets.isRefusal(reply)
+            take.batFirmware = reply != null && !Packets.isRefusal(reply)
             when {
                 reply == null -> ready(Lock.UNKNOWN, "The X8 did not answer the status request")
                 Packets.isRefusal(reply) -> ready(Lock.OPEN, "This firmware has no Remote code lock")
@@ -438,110 +426,8 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         set(state.copy(phase = Phase.READY, lock = lock, epoch = state.epoch + 1, failure = null, command = null))
     }
 
-    /* Record and Stop from the notification, done as the page's Record and Stop buttons do
-       them (command() in x8_bt_tab.js):
-       - On bat firmware: a status request for the count of results, the location the page
-         last sent, the command with the time now, then status requests every
-         RESULT_POLL_MS until the count changes. Stop in standby is the X8's HOME button,
-         because the bat firmware's stop answers "already stopped" there.
-       - On other firmware: the X8's REC or HOME button.
-       The answers are watched as they pass to the page, and are not taken from it. */
-
-    fun record() = command(true)
-    fun stopRecording() = command(false)
-
-    private fun command(start: Boolean) {
-        if (state.phase != Phase.READY || state.lock != Lock.OPEN || state.command?.fault == null && state.command != null) return
-        events.log(if (start) "Record, from the notification" else "Stop, from the notification")
-        commandRun += 1
-        val run = commandRun
-        cancelCommandTimer?.invoke()
-        set(state.copy(command = Command(start)))
-        val button = when {
-            !batFirmware -> if (start) Packets.BUTTON_REC else Packets.BUTTON_HOME
-            !start && state.recorder == Recorder.STANDBY -> Packets.BUTTON_HOME
-            else -> null
-        }
-        if (button != null) {
-            enqueueFifo(listOf(Packets.pressButton(button))) { error ->
-                if (run == commandRun) finishCommand(start, if (error == null) null else CommandFault.NOT_SENT)
-            }
-            return
-        }
-        commandStep(run, start, Packets.batStatus(), Packets.BAT_STATUS) { before ->
-            if (before == null || Packets.isRefusal(before)) return@commandStep finishCommand(start, CommandFault.NO_ANSWER)
-            val count = Packets.u8(before, 11)
-            locationPacket?.let { enqueueFifo(listOf(it)) {} }
-            val packet = Packets.batCommand(
-                if (start) Packets.COMMAND_START else Packets.COMMAND_STOP, if (start) startArgument else 0,
-                (clock.wallMs() + 500) / 1000, clock.utcOffsetMinutes()
-            )
-            commandStep(run, start, packet, Packets.BAT_COMMAND) { reply ->
-                when {
-                    reply == null -> finishCommand(start, CommandFault.NO_ANSWER)
-                    Packets.isRefusal(reply) -> finishCommand(start, CommandFault.UNKNOWN_COMMAND)
-                    Packets.u8(reply, 6) != 1 -> finishCommand(start, CommandFault.NOT_OPEN)
-                    else -> pollResult(run, start, count, RESULT_POLLS)
-                }
-            }
-        }
-    }
-
-    private fun commandTimer(run: Int, ms: Long, then: () -> Unit) {
-        cancelCommandTimer?.invoke()
-        cancelCommandTimer = clock.after(ms) { if (run == commandRun) then() }
-    }
-
-    /* Sends one packet and gives `then` the X8's answer to setting `number`, or null. */
-    private fun commandStep(run: Int, start: Boolean, packet: ByteArray, number: Int, then: (ByteArray?) -> Unit) {
-        enqueueFifo(listOf(packet)) { error ->
-            if (run != commandRun) return@enqueueFifo
-            if (error != null) return@enqueueFifo finishCommand(start, CommandFault.NOT_SENT)
-            watching = { reply ->
-                if (Packets.settingNumber(reply) == number && (Packets.u8(reply, 3) == Packets.KIND_FROM_X8 || Packets.isRefusal(reply))) {
-                    watching = null
-                    cancelCommandTimer?.invoke()
-                    then(reply)
-                }
-            }
-            commandTimer(run, REPLY_WAIT_MS) {
-                watching = null
-                then(null)
-            }
-        }
-    }
-
-    private fun pollResult(run: Int, start: Boolean, countBefore: Int, pollsLeft: Int) {
-        if (pollsLeft == 0) return finishCommand(start, CommandFault.NO_ANSWER)
-        commandTimer(run, RESULT_POLL_MS) {
-            commandStep(run, start, Packets.batStatus(), Packets.BAT_STATUS) { status ->
-                if (status == null || Packets.isRefusal(status) || Packets.u8(status, 11) == countBefore) {
-                    pollResult(run, start, countBefore, pollsLeft - 1)
-                } else {
-                    finishCommand(start, when (Packets.u8(status, 10)) {
-                        Packets.RESULT_GUIDE_ON -> CommandFault.GUIDE_ON
-                        Packets.RESULT_SETTINGS_OPEN -> CommandFault.SETTINGS_OPEN
-                        Packets.RESULT_NO_RESPONSE -> CommandFault.NO_RESPONSE
-                        Packets.RESULT_UNKNOWN_COMMAND -> CommandFault.UNKNOWN_COMMAND
-                        /* Started, stopped, or already so. */
-                        else -> null
-                    })
-                }
-            }
-        }
-    }
-
-    private fun finishCommand(start: Boolean, fault: CommandFault?) {
-        commandRun += 1
-        val run = commandRun
-        watching = null
-        cancelCommandTimer?.invoke()
-        cancelCommandTimer = null
-        events.log((if (start) "Record" else "Stop") + (fault?.let { " failed: $it" } ?: " done"))
-        if (state.phase != Phase.READY) return
-        set(state.copy(command = fault?.let { Command(start, it) }))
-        if (fault != null) commandTimer(run, COMMAND_FAULT_MS) { set(state.copy(command = null)) }
-    }
+    fun record() = take.record()
+    fun stopRecording() = take.stop()
 
     companion object {
         /* The serial port service's flow control, with the numbers TASCAM's app uses. */
@@ -556,9 +442,5 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         const val RECONNECT_GAP_MS = 1500L
         const val AUTO_WAIT_MS = 120000L
         const val AUTO_WAIT_MAX_MS = 600000L
-        const val RESULT_POLL_MS = 500L
-        /* Starting a take can need 5 s. */
-        const val RESULT_POLLS = 16
-        const val COMMAND_FAULT_MS = 60000L
     }
 }

@@ -109,10 +109,12 @@ Open by default, add remote.oversample.com.
 |---|---|
 | Framing, the Remote code's check, refused packets | `app/src/main/java/com/oversample/x8remote/link/Wire.kt` |
 | Credits, write queue, unlock, reconnect | `link/LinkCore.kt` |
+| Record and Stop from the notification | `link/TakeCommands.kt` |
 | Android's Bluetooth LE | `AndroidRadio.kt` |
 | The one connection, its log, the wake lock | `LinkHub.kt` |
 | Foreground service and notification | `LinkService.kt` |
-| WebView, permissions, list of X8s, calls to and from the page | `MainActivity.kt` |
+| WebView, permissions, calls to and from the page | `MainActivity.kt` |
+| List of X8s nearby | `NearbyX8s.kt` |
 | Connection log screen | `LogActivity.kt` |
 | The page's side: replaces `X8Bluetooth.connect` | `app/src/main/assets/page/x8_bt_native.js` |
 

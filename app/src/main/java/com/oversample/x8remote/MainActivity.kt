@@ -3,17 +3,11 @@ package com.oversample.x8remote
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.AlertDialog
-import android.bluetooth.BluetoothManager
-import android.bluetooth.le.ScanCallback
-import android.bluetooth.le.ScanResult
-import android.bluetooth.le.ScanSettings
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.ParcelUuid
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -24,7 +18,6 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import android.widget.ArrayAdapter
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
 import com.oversample.x8remote.link.LinkState
@@ -220,7 +213,12 @@ class MainActivity : Activity(), LinkHub.Page {
                 when {
                     !granted -> call("refused", JSONObject.quote(getString(R.string.error_no_permission)))
                     !LinkHub.bluetoothOn() -> call("refused", JSONObject.quote(getString(R.string.error_bluetooth_off)))
-                    else -> showChooser()
+                    else -> NearbyX8s.show(
+                        this@MainActivity,
+                        chosen = { address, name -> call("chosen", "${JSONObject.quote(address)},${JSONObject.quote(name)}") },
+                        cancelled = { call("cancelled", "") },
+                        unavailable = { call("refused", JSONObject.quote(getString(R.string.error_bluetooth_off))) }
+                    )
                 }
             }
         }
@@ -294,69 +292,12 @@ class MainActivity : Activity(), LinkHub.Page {
         }
     }
 
-    /* The X8s nearby, as a list that fills while the phone scans. TASCAM's app picks the
-       device by these two names; the serial port service is for an adapter with another name. */
-    @SuppressLint("MissingPermission")
-    private fun showChooser() {
-        val scanner = getSystemService(BluetoothManager::class.java)?.adapter?.bluetoothLeScanner
-            ?: return call("refused", JSONObject.quote(getString(R.string.error_bluetooth_off)))
-        class Found(val address: String, val name: String) {
-            override fun toString() = getString(R.string.chooser_row, name, address)
-        }
-        val found = ArrayList<Found>()
-        val adapter = ArrayAdapter<Found>(this, android.R.layout.simple_list_item_1, found)
-        var answered = false
-        val scan = object : ScanCallback() {
-            override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val name = result.scanRecord?.deviceName ?: result.device.name ?: ""
-                val hasService = result.scanRecord?.serviceUuids?.contains(ParcelUuid(AndroidRadio.SERVICE)) == true
-                if (name !in X8_NAMES && !hasService) return
-                if (found.any { it.address == result.device.address }) return
-                found += Found(result.device.address, name.ifEmpty { getString(R.string.chooser_unnamed) })
-                adapter.notifyDataSetChanged()
-            }
-
-            override fun onScanFailed(errorCode: Int) {
-                LinkHub.log("The scan for X8s failed with code $errorCode")
-            }
-        }
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(R.string.chooser_title)
-            .setAdapter(adapter) { _, which ->
-                answered = true
-                val picked = found[which]
-                call("chosen", "${JSONObject.quote(picked.address)},${JSONObject.quote(picked.name)}")
-            }
-            .setNegativeButton(R.string.chooser_cancel, null)
-            .setOnDismissListener {
-                try {
-                    scanner.stopScan(scan)
-                } catch (error: RuntimeException) {
-                    /* Bluetooth was turned off while the list was open. */
-                }
-                if (!answered) call("cancelled", "")
-            }
-            .create()
-        /* Shown until the first X8 is found. */
-        val searching = layoutInflater.inflate(android.R.layout.simple_list_item_1, null) as android.widget.TextView
-        searching.setText(R.string.chooser_searching)
-        dialog.listView.emptyView = searching
-        dialog.show()
-        (dialog.listView.parent as? ViewGroup)?.addView(searching)
-        try {
-            scanner.startScan(null, ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build(), scan)
-        } catch (error: RuntimeException) {
-            LinkHub.log("The scan for X8s could not start: ${error.message}")
-        }
-    }
-
     private companion object {
         const val ASSET_HOST = "appassets.androidplatform.net"
         const val FIRST_START = "first-start"
         const val REQUEST_BLUETOOTH = 1
         const val REQUEST_LOCATION = 2
         const val PACKET_GROUP_MS = 30L
-        val X8_NAMES = setOf("Portacapture X8", "Portacapture X6")
         val LOCATION_PERMISSIONS = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 }
