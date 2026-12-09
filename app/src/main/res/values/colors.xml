@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page's own colours (setup.css: bg, text, muted, accent), so the edges of the
+         screen and the log match the page. -->
+    <color name="page_background">#f4f4f2</color>
+    <color name="page_text">#1b1b1b</color>
+    <color name="page_muted">#5a5a5a</color>
+    <color name="page_accent">#0072b3</color>
+    <color name="icon_background">#121212</color>
+</resources>

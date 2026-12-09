@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bat Remote</string>
+
+    <!-- The notification shown while the app holds, or is trying to get, a connection. -->
+    <string name="channel_name">X8 connection</string>
+    <string name="channel_description">Shown while the app is connected to an X8 or trying to connect.</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="title_idle">Not connected to X8</string>
+    <string name="title_connecting">Connecting to X8…</string>
+    <string name="title_connected">Connected to X8</string>
+    <string name="title_needs_code">X8 needs its Remote code</string>
+    <string name="text_needs_code">Open the app and enter the Remote code.</string>
+    <string name="title_wrong_code">Wrong Remote code</string>
+    <string name="text_wrong_code">Open the app and correct the Remote code.</string>
+    <string name="title_reconnecting">Lost connection to X8</string>
+    <string name="text_reconnecting">Trying again until you press Disconnect.</string>
+    <string name="title_bluetooth_off">Bluetooth is off</string>
+    <string name="text_bluetooth_off">Turn Bluetooth on to reconnect to the X8.</string>
+    <!-- The recorder's state, in the page's words. -->
+    <string name="recorder_stopped">Stopped</string>
+    <string name="recorder_recording">Recording</string>
+    <string name="recorder_standby">Standby</string>
+    <string name="recorder_playing">Playing</string>
+    <string name="recorder_paused">Paused</string>
+    <string name="recorder_unknown">Recorder state not known yet</string>
+
+    <!-- The list of X8s found nearby. -->
+    <string name="chooser_title">Choose an X8</string>
+    <string name="chooser_searching">Searching for X8s nearby…</string>
+    <string name="chooser_row">%1$s\n%2$s</string>
+    <string name="chooser_unnamed">Unnamed device</string>
+    <string name="chooser_cancel">Cancel</string>
+
+    <!-- The page shows these after "Could not connect: " and adds " Try again." -->
+    <string name="error_no_permission">This app is not allowed to use Bluetooth. Allow Nearby devices for Bat Remote in Android\'s settings.</string>
+    <string name="error_bluetooth_off">The phone\'s Bluetooth is off.</string>
+
+    <string name="log_title">Connection log</string>
+    <string name="log_copy">Copy log</string>
+    <string name="log_copied">Log copied</string>
+    <string name="log_app_version">App version: %1$s</string>
+    <string name="log_page_version">Phone page version: %1$s</string>
+    <string name="log_empty">No connection events yet.</string>
+</resources>

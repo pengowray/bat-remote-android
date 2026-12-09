@@ -298,7 +298,8 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
             tryDirect()
         } else {
             noTimer()
-            set(LinkState(epoch = state.epoch, failure = reason))
+            /* Shown by the page after "Could not connect: ". The log has each try's reason. */
+            set(LinkState(epoch = state.epoch, failure = "The X8 did not respond to $CONNECT_TRIES tries."))
         }
     }
 
