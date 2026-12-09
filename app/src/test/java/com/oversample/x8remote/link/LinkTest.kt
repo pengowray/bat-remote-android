@@ -10,6 +10,8 @@ import org.junit.Test
 private fun hex(text: String): ByteArray =
     if (text == "-") ByteArray(0) else text.replace(" ", "").chunked(2).map { it.toInt(16).toByte() }.toByteArray()
 
+private fun hexBytes(text: String) = hex(text)
+
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
 /* The lines of vectors.txt, which tools/make_vectors.mjs writes from the page's JavaScript. */
@@ -136,6 +138,11 @@ private class FakeX8(private val clock: TestClock) : Radio {
     var locked = false
     var lastUnlock = 0L
     var connected = false
+    var detectorOpen = true
+    var nextResult = 0
+    var transport = 0x10
+    private var result = 0
+    private var resultCount = 7
     val connects = ArrayList<Pair<String, Boolean>>()
     val fifoWrites = ArrayList<ByteArray>()
     val creditWrites = ArrayList<Int>()
@@ -189,7 +196,19 @@ private class FakeX8(private val clock: TestClock) : Radio {
         val number = Packets.settingNumber(packet)
         if (stock && number in 0x4240..0x424f) return fromX8(reply(packet, 0xa5))
         when (number) {
-            Packets.BAT_STATUS -> fromX8(reply(packet, 0x20, 0x01, 0x3b, (if (locked) 2 else 0) or (if (code != null) 4 else 0)))
+            Packets.BAT_STATUS -> fromX8(reply(packet, 0x20, 0x01, 0x3b, (if (locked) 2 else 0) or (if (code != null) 4 else 0), 1, result, resultCount))
+            Packets.BAT_COMMAND -> if (!locked) {
+                fromX8(reply(packet, 0x20, if (detectorOpen) 1 else 0))
+                val start = Packets.u8(packet, 12) == Packets.COMMAND_START
+                if (detectorOpen) clock.after(700) {
+                    result = if (nextResult != 0) nextResult else if (start) 1 else 3
+                    resultCount = (resultCount + 1) and 0xff
+                    if (nextResult == 0 && connected) {
+                        transport = if (start) 0x81 else 0x10
+                        fromX8(hexBytes("445220200000000000000000000000000000").also { it[5] = transport.toByte() })
+                    }
+                }
+            }
             Packets.BAT_UNLOCK -> {
                 val time = (Packets.u16(packet, 6).toLong() shl 16) or Packets.u16(packet, 8).toLong()
                 val offset = Packets.u16(packet, 10).toShort().toInt()
@@ -206,7 +225,11 @@ private class FakeX8(private val clock: TestClock) : Radio {
                 }
                 fromX8(reply(packet, 0x20, result))
             }
-            else -> if (!locked) fromX8(reply(packet, 0x20))
+            else -> if (Packets.u8(packet, 2) == 0x10) {
+                /* A button: REC starts, HOME stops. */
+                transport = if (Packets.u8(packet, 5) == Packets.BUTTON_REC) 0x81 else 0x10
+                fromX8(hexBytes("445220200000000000000000000000000000").also { it[5] = transport.toByte() })
+            } else if (!locked) fromX8(reply(packet, 0x20))
         }
     }
 
@@ -461,5 +484,131 @@ class LinkCoreTest {
         s.core.send(listOf(Packets.batStatus())) { result = it }
         s.x8.drop()
         assertEquals("The connection to the X8 ended.", result)
+    }
+
+    /* Record and Stop from the notification. */
+
+    private fun Setup.sentPackets(from: Int) = x8.fifoWrites.drop(from).flatMap { FrameReader().push(it) }
+
+    @Test fun recordOnBatFirmwareSendsTheCommandAndWaitsForItsResult() {
+        val s = Setup().connect()
+        val before = s.x8.fifoWrites.size
+        s.core.record()
+        assertEquals(Command(start = true), s.core.state.command)
+        /* A second press while the first is under way does nothing. */
+        s.core.record()
+        s.clock.advance(3_000)
+        assertNull(s.core.state.command)
+        assertEquals(Recorder.RECORDING, s.core.state.recorder)
+        val sent = s.sentPackets(before)
+        assertEquals(Packets.batStatus().hex(), sent[0].hex())
+        assertEquals(Packets.batCommand(Packets.COMMAND_START, 0, 1_796_800_000, 600).hex(), sent[1].hex())
+        assertEquals(1, sent.count { Packets.settingNumber(it) == Packets.BAT_COMMAND })
+        /* Each packet went in a write of its own. */
+        assertEquals(sent.size, s.x8.fifoWrites.size - before)
+    }
+
+    @Test fun recordUsesThePagesLastLocationAndHeadphonesChoice() {
+        val s = Setup().connect()
+        val location = hex("4452304142420102030405060709")
+        assertNull(s.send(location))
+        assertNull(s.send(Packets.batCommand(Packets.COMMAND_START, 2, 1_796_700_000, 600)))
+        s.clock.advance(3_000)
+        s.core.stopRecording()
+        s.clock.advance(3_000)
+        assertEquals(Recorder.STOPPED, s.core.state.recorder)
+        val before = s.x8.fifoWrites.size
+        s.core.record()
+        s.clock.advance(3_000)
+        val sent = s.sentPackets(before)
+        assertEquals(location.hex(), sent[1].hex())
+        assertEquals(Packets.batCommand(Packets.COMMAND_START, 2, s.clock.now / 1000 - 3, 600).hex(), sent[2].hex())
+    }
+
+    @Test fun recordWithBatDetectorClosedSaysSo() {
+        val s = Setup().connect()
+        s.x8.detectorOpen = false
+        s.core.record()
+        s.clock.advance(1_000)
+        assertEquals(Command(start = true, fault = CommandFault.NOT_OPEN), s.core.state.command)
+        s.clock.advance(60_000)
+        assertNull(s.core.state.command)
+    }
+
+    @Test fun aResultThatIsAFailureIsShown() {
+        val s = Setup().connect()
+        s.x8.nextResult = Packets.RESULT_SETTINGS_OPEN
+        s.core.record()
+        s.clock.advance(3_000)
+        assertEquals(Command(start = true, fault = CommandFault.SETTINGS_OPEN), s.core.state.command)
+        /* The next command replaces the line. */
+        s.x8.nextResult = 0
+        s.core.record()
+        s.clock.advance(3_000)
+        assertNull(s.core.state.command)
+    }
+
+    @Test fun noResultInTimeIsNoAnswer() {
+        val s = Setup().connect()
+        s.core.record()
+        s.clock.advance(300)
+        s.x8.silent = true
+        s.clock.advance(60_000)
+        assertEquals(Command(start = true, fault = CommandFault.NO_ANSWER), s.core.state.command)
+    }
+
+    @Test fun stockFirmwareGetsTheRecAndHomeButtons() {
+        val s = Setup()
+        s.x8.stock = true
+        s.connect()
+        val before = s.x8.fifoWrites.size
+        s.core.record()
+        s.clock.advance(500)
+        assertEquals(Recorder.RECORDING, s.core.state.recorder)
+        s.core.stopRecording()
+        s.clock.advance(500)
+        assertEquals(Recorder.STOPPED, s.core.state.recorder)
+        assertEquals(listOf("4452104100" + "0b0000000000000000", "44521041000800" + "00000000000000"), s.sentPackets(before).map { it.hex() })
+        assertNull(s.core.state.command)
+    }
+
+    @Test fun stopInStandbyIsTheHomeButton() {
+        val s = Setup().connect()
+        s.x8.fromX8(hex("44522020008200000000000000000000"))
+        val before = s.x8.fifoWrites.size
+        s.core.stopRecording()
+        s.clock.advance(500)
+        assertEquals(listOf(Packets.pressButton(Packets.BUTTON_HOME).hex()), s.sentPackets(before).map { it.hex() })
+    }
+
+    @Test fun recordDoesNothingWhileLockedOrNotConnected() {
+        val s = Setup()
+        s.core.record()
+        assertNull(s.core.state.command)
+        s.x8.code = "493817"
+        s.connect()
+        val before = s.x8.fifoWrites.size
+        s.core.record()
+        s.clock.advance(1_000)
+        assertNull(s.core.state.command)
+        assertEquals(before, s.x8.fifoWrites.size)
+    }
+
+    @Test fun aDropEndsACommandUnderWay() {
+        val s = Setup().connect()
+        s.core.record()
+        s.x8.drop()
+        assertNull(s.core.state.command)
+        s.clock.advance(60_000)
+        assertNull(s.core.state.command)
+    }
+
+    @Test fun commandPacketsMatchThePage() {
+        for (case in vectors.filter { it[0] == "command" }) {
+            assertEquals(case[5], Packets.batCommand(case[1].toInt(), case[2].toInt(), case[3].toLong(), case[4].toInt()).hex())
+        }
+        for (case in vectors.filter { it[0] == "button" }) assertEquals(case[2], Packets.pressButton(case[1].toInt()).hex())
+        assertEquals(3, vectors.count { it[0] == "command" })
+        assertEquals(2, vectors.count { it[0] == "button" })
     }
 }

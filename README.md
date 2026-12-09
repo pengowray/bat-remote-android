@@ -9,7 +9,9 @@ The app is the page, with all four tabs, in a WebView. The page's Web Bluetooth 
 by a connection the app owns:
 
 - The app connects to the X8's AK-BT1 adapter and holds the connection in a foreground
-  service, shown as a notification with the connection's state and the recorder's state.
+  service, shown as a notification with the connection's state, the recorder's state, and
+  Record, Stop and Disconnect buttons. Record and Stop there do what the page's buttons do,
+  with the location and headphones choice the page last sent.
 - After a drop it connects again by itself until Disconnect is pressed, in the app or in
   the notification, and unlocks the X8 with the Remote code the page holds for it.
 - While the page is hidden it gets no packets, and the detections and waterfall are turned
@@ -23,11 +25,11 @@ Version 0.1 was built on 2026-12-10 with no phone attached and no X8.
 
 Tested on the PC:
 
-- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 29 tests): framing and
+- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 39 tests): framing and
   the Remote code's check against vectors made from the page's own JavaScript and the example
   in the firmware's `docs/BLUETOOTH.md`; credits; one send as one write; the unlock after each
   connect; a wrong code sent once; reconnecting for hours while the X8 is away; Bluetooth
-  off and on; the packets that are never written.
+  off and on; the packets that are never written; Record and Stop from the notification.
 - The page's bridge script (`node --test tools/test_native.mjs`, 19 tests) with a stub of the app.
 - The APK builds, is signed, and holds the page. Android lint reports no errors.
 
@@ -48,6 +50,7 @@ Only a real X8 can show:
 - How soon the adapter can be reached after a drop. The app tries three times, 15 s each,
   then waits up to 2 min for Android to connect when it hears the X8, and repeats with
   the wait doubling up to 10 min.
+- Record and Stop from the notification, with the screen locked too.
 - The reason for the app: the connection kept for 30 min with the screen off, and a
   reconnect with the unlock after walking out of range and back, screen off.
 - How much battery the connection uses with the screen off. The X8 sends its status twice a
@@ -138,7 +141,6 @@ firmware update) and a payload whose length field is not its real length, which 
   dependencies above.
 - While the page is hidden, ask the X8 to stop sending (TASCAM's app does, with output off),
   if the battery use turns out high. The notification would then not follow the recorder.
-- Record and Stop in the notification.
 - Update the bundled page from remote.oversample.com without a new APK.
 - A Play Store release needs a developer account, a closed test with 12 testers for 14 days
   on a new personal account, a declaration and video for the connected-device foreground

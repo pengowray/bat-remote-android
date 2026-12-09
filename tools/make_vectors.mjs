@@ -23,6 +23,14 @@ for (const [code, time, offset] of [['493817', 1796800000, 600], ['000000', 1, 0
 }
 lines.push(`status ${hex(B.batStatus())}`);
 for (const bits of [0, 1, 2, 3]) lines.push(`stream ${bits} ${hex(B.batStream(bits & 1, bits & 2))}`);
+/* Bat commands: command, argument, time, offset (as text), packet. The page takes a Date and
+   the computer's own offset, so the offset is read back from the packet. */
+for (const [command, argument, time] of [[1, 0, 1796800000], [1, 2, 1765432100], [2, 0, 1796800123]]) {
+    const packet = B.batCommand(command, argument, new Date(time * 1000));
+    const offset = ((packet[10] << 8 | packet[11]) << 16) >> 16;
+    lines.push(`command ${command} ${argument} ${time} ${offset} ${hex(packet)}`);
+}
+for (const button of [B.BUTTON.REC, B.BUTTON.HOME]) lines.push(`button ${button} ${hex(B.pressButton(button))}`);
 /* The 13 start-up requests as one write. */
 lines.push(`startup ${B.startUpRequests().map(hex).join(',')} ${hex(B.startUpRequests().reduce((all, p) => all.concat(Array.from(B.frame(p))), []))}`);
 console.log(lines.join('\n'));

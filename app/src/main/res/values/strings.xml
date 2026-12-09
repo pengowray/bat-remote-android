@@ -25,6 +25,19 @@
     <string name="recorder_paused">Paused</string>
     <string name="recorder_unknown">Recorder state not known yet</string>
 
+    <!-- Record and Stop in the notification, with the page's words for the buttons, for a
+         command under way and for each way it fails. %1$s is Record or Stop. -->
+    <string name="record">Record</string>
+    <string name="stop">Stop</string>
+    <string name="command_waiting">%1$s: sent, waiting for the X8…</string>
+    <string name="command_not_open">%1$s: BAT DETECTOR is not open on the X8. Open it, then try again.</string>
+    <string name="command_guide_on">Cannot start: recording guide is on. Turn it off in MANUAL.</string>
+    <string name="command_settings_open">Cannot start: MANUAL settings page is open on the X8. Press PLAY, close it.</string>
+    <string name="command_no_response">The X8\'s recorder did not respond within 5 s.</string>
+    <string name="command_no_answer">%1$s: no answer from the X8. Try again.</string>
+    <string name="command_unknown">Unknown command. Update the bat firmware on the X8.</string>
+    <string name="command_not_sent">%1$s: not sent to the X8. Try again.</string>
+
     <!-- The list of X8s found nearby. -->
     <string name="chooser_title">Choose an X8</string>
     <string name="chooser_searching">Searching for X8s nearby…</string>

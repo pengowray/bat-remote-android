@@ -145,6 +145,8 @@ object Packets {
     const val KIND_GET = 0x42
     const val KIND_FROM_X8 = 0x20
     const val BAT_STATUS = 0x4240
+    const val BAT_COMMAND = 0x4241
+    const val BAT_LOCATION = 0x4242
     const val BAT_UNLOCK = 0x4243
     const val BAT_STREAM = 0x4244
 
@@ -175,6 +177,27 @@ object Packets {
 
     /** Turns the detections and the waterfall on or off: bit 0 detections, bit 1 waterfall. */
     fun batStream(bits: Int) = packet(CLASS_SETTING, KIND_SET, 0x42, 0x44, bits and 3)
+
+    /** One press of a recorder button. TASCAM's app sends the same numbers. HOME also stops. */
+    const val BUTTON_HOME = 0x08
+    const val BUTTON_REC = 0x0b
+    fun pressButton(number: Int) = packet(0x10, KIND_SET, 0, number)
+
+    /** The bat firmware's commands and their results (docs/BLUETOOTH.md, "Results"). */
+    const val COMMAND_START = 1
+    const val COMMAND_STOP = 2
+    const val RESULT_GUIDE_ON = 5
+    const val RESULT_SETTINGS_OPEN = 6
+    const val RESULT_NO_RESPONSE = 7
+    const val RESULT_UNKNOWN_COMMAND = 8
+
+    /** A bat command with the phone's time. For a start, `argument` 0 uses the X8's Mute
+        while recording switch, 1 mutes the headphones for the take and 2 plays them. */
+    fun batCommand(command: Int, argument: Int, unixTime: Long, utcOffsetMinutes: Int) = packet(
+        CLASS_SETTING, KIND_SET, 0x42, 0x41,
+        (unixTime shr 24).toInt(), (unixTime shr 16).toInt(), (unixTime shr 8).toInt(), unixTime.toInt(),
+        utcOffsetMinutes shr 8, utcOffsetMinutes, command, argument
+    )
 
     /** The Remote code's 6 digits, or null when `code` is not such a code. */
     fun codeDigits(code: String?): String? {
