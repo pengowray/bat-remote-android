@@ -98,6 +98,8 @@ object LinkHub {
     }
 
     fun log(line: String) {
+        /* Also in the phone's system log, for `adb logcat -s BatRemote`. */
+        android.util.Log.i("BatRemote", line)
         logLines.addLast("${stamp.format(Date())}  $line")
         while (logLines.size > LOG_LINES) logLines.removeFirst()
     }

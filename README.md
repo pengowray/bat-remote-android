@@ -59,6 +59,7 @@ Only a real X8 can show:
 
 When something goes wrong, the Connection log (the button at the bottom of the X8 Bluetooth
 tab) has each try, drop, unlock and change of state. Copy log puts it on the clipboard.
+With the phone on USB, `adb logcat -s BatRemote` shows the same lines as they happen.
 
 ## Build
 
