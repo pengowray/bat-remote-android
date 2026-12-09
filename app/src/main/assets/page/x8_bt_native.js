@@ -21,13 +21,14 @@
      on the page up to date. If the connection was replaced meanwhile, the tab is told of
      a drop and attaches to the new connection.
 
-   The tab's Disconnect button does not call anything while a reconnect is under way (the
-   tab has no connection to end), so a press of #bt-connect that neither calls connect()
-   nor ends a connection is taken as Disconnect.
-
-   The tab ends a connection by itself when the X8 is slow to answer. That must not end the
-   app's connection, so the connection's disconnect() reaches the app only while the page
-   is handling something the user did.
+   The tab has three hooks for this file (x8_bt_tab.js, "For a host that keeps the
+   connection itself"); the build fails if the page's copy has none of them:
+   - X8Bluetooth.onUserDisconnect is called when the user ends the connection or the
+     tries to get it back: with Disconnect, or by choosing another X8. Only that ends the
+     app's connection. The tab also ends a connection by itself when the X8 is slow to
+     answer; that only detaches the tab.
+   - X8BluetoothTab.attach() has the tab take a connection the app already holds.
+   - X8BluetoothTab.devices is the list of remembered X8s, with their Remote codes.
 
    The app calls X8NativePage.state, packets, sent, chosen, cancelled, refused and shown.
    tools/test_native.mjs tests this file with a fake X8NativeHost. */
@@ -36,16 +37,14 @@
     const B = root.X8Bluetooth;
     if (!host || !B) return;
 
-    const STORAGE_KEY = 'x8-devices';
     /* The X8 answers no unlock for 1 s after a wrong code (bat firmware B311). The app has
        just sent one when its state is WRONG_CODE, and the tab sends the code again as soon
        as it has the connection. */
     const AFTER_WRONG_CODE_MS = 1100;
     /* How long a connection of the app's with no tab attached waits for the tab to ask
-       for it, before this file presses the tab's Connect button. The tab asks by itself
-       1.5 s after a drop. */
+       for it, before this file has the tab take it. The tab asks by itself 1.5 s after a
+       drop. */
     const ATTACH_AFTER_MS = 2500;
-    const CONNECT_LABEL = 'Connect to X8';
 
     const delay = function (ms) { return new Promise(function (resolve) { root.setTimeout(resolve, ms); }); };
     const named = function (name, message) { return Object.assign(new Error(message), { name: name }); };
@@ -64,50 +63,31 @@
     let pending = null;
     /* A chooser that is open: { resolve, reject }, or null. */
     let choosing = null;
-    let connectCalls = 0;
     let nextSend = 1;
     const sends = new Map();
     let attachTimer = null;
-    /* True while a press, a choice or a key of the user's is being handled by the page. */
-    let userActing = false;
 
-    /* The Remote codes, read from the page's remembered X8s (x8_devices.js): the app
-       unlocks with them when it reconnects while the page is hidden. */
+    /* The page's list of remembered X8s (x8_devices.js), or null before the tab is set up. */
+    const remembered = function () { return root.X8BluetoothTab && root.X8BluetoothTab.devices ? root.X8BluetoothTab.devices : null; };
+
+    /* The Remote codes go to the app, which unlocks with them when it reconnects while
+       the page is hidden. */
     function pushCodes() {
-        let stored = null;
-        try {
-            stored = JSON.parse(root.localStorage.getItem(STORAGE_KEY));
-        } catch (error) {
-            /* No storage, or not the list. */
-        }
-        const devices = stored && Array.isArray(stored.devices) ? stored.devices : [];
-        const selected = devices.find(function (device) { return device && device.id === stored.selected; });
+        const devices = remembered();
+        if (!devices) return;
+        const selected = devices.selected();
         const byAddress = {};
-        devices.forEach(function (device) {
-            if (device && typeof device.bluetoothId === 'string' && typeof device.code === 'string' && device.code !== '') byAddress[device.bluetoothId] = device.code;
+        devices.list().forEach(function (device) {
+            if (typeof device.bluetoothId === 'string' && typeof device.code === 'string' && device.code !== '') byAddress[device.bluetoothId] = device.code;
         });
         host.codes(JSON.stringify({ selected: selected && typeof selected.code === 'string' && selected.code !== '' ? selected.code : null, byAddress: byAddress }));
     }
 
     /* The Bluetooth address of the X8 selected in the page's list, or null. */
     function selectedAddress() {
-        try {
-            const stored = JSON.parse(root.localStorage.getItem(STORAGE_KEY));
-            const selected = stored.devices.find(function (device) { return device.id === stored.selected; });
-            return selected && selected.bluetoothId ? selected.bluetoothId : null;
-        } catch (error) {
-            return null;
-        }
-    }
-
-    try {
-        const setItem = root.Storage.prototype.setItem;
-        root.Storage.prototype.setItem = function (key) {
-            setItem.apply(this, arguments);
-            if (key === STORAGE_KEY) pushCodes();
-        };
-    } catch (error) {
-        /* The codes are still sent at each connect. */
+        const devices = remembered();
+        const selected = devices ? devices.selected() : null;
+        return selected && selected.bluetoothId ? selected.bluetoothId : null;
     }
 
     function send(mine, packets) {
@@ -128,15 +108,14 @@
         attached = mine;
         return {
             send: function (packets) { return send(mine, packets); },
-            /* Only the user ends the app's connection: with Disconnect, or by choosing another
-               X8 in the list. The tab also calls this by itself, when a status request gets no
-               answer in 2 s (openLink in x8_bt_tab.js); in a browser that drops one try. Here it
-               only detaches the tab, and the app's connection and its reconnecting go on. */
+            /* Detaches the tab; the app's connection and its reconnecting go on. The tab calls
+               this by itself when a status request gets no answer in 2 s (openLink in
+               x8_bt_tab.js); in a browser that drops one try. When the user ends the
+               connection, the tab calls B.onUserDisconnect as well, straight after this. */
             disconnect: function () {
                 if (attached !== mine) return Promise.resolve();
                 attached = null;
-                if (userActing) host.disconnect();
-                else attachLater();
+                attachLater();
                 if (handlers.disconnected) handlers.disconnected();
                 return Promise.resolve();
             },
@@ -168,7 +147,6 @@
     const busy = function () { return state.phase === 'CONNECTING' || state.phase === 'RECONNECTING' || state.phase === 'BLUETOOTH_OFF'; };
 
     async function connect(handlers, options) {
-        connectCalls += 1;
         root.clearTimeout(attachTimer);
         pushCodes();
         const address = options && options.deviceId ? options.deviceId : null;
@@ -225,18 +203,16 @@
     }
 
     /* The app has a connection and the tab has not asked for it: after the page was loaded
-       again, or when the tab had stopped trying. The tab's own Connect button attaches it. */
+       again, or when the tab had stopped trying. The tab takes it as a press of Connect to
+       X8 would, unless it has or is getting a connection (X8BluetoothTab.attach). */
     function attachLater() {
         root.clearTimeout(attachTimer);
         attachTimer = root.setTimeout(function () {
-            const button = root.document.getElementById('bt-connect');
-            if (attached || pending || choosing || state.phase !== 'READY' || root.document.hidden || !button) return;
+            const tab = root.X8BluetoothTab;
+            if (attached || pending || choosing || state.phase !== 'READY' || root.document.hidden || !tab || !tab.attach) return;
             const selected = selectedAddress();
             if (selected !== null && !sameAddress(selected, state.address)) return;
-            /* The same button is Disconnect while the tab has or awaits a connection: it is
-               pressed only under the tab's label for connecting (TEXT.connect in x8_bt_tab.js). */
-            if (button.textContent.trim() !== CONNECT_LABEL) return;
-            button.click();
+            tab.attach();
         }, ATTACH_AFTER_MS);
     }
 
@@ -282,31 +258,21 @@
     B.available = function () { return Promise.resolve(Boolean(host.adapterOn())); };
     B.connect = connect;
 
-    ['click', 'change', 'input', 'keydown'].forEach(function (name) {
-        root.document.addEventListener(name, function () {
-            userActing = true;
-            root.setTimeout(function () { userActing = false; }, 0);
-        }, true);
-    });
-
-    root.document.addEventListener('click', function (event) {
-        const button = event.target && event.target.closest ? event.target.closest('#bt-connect') : null;
-        if (!button) return;
-        const calls = connectCalls;
-        const hadConnection = attached !== null;
-        root.setTimeout(function () {
-            if (calls !== connectCalls || hadConnection) return;
-            /* Disconnect, pressed while the tab was waiting to reconnect. */
-            if (pending) {
-                const waiting = pending;
-                pending = null;
-                waiting.reject(new Error('Disconnect was pressed.'));
-            }
-            if (state.phase !== 'IDLE') host.disconnect();
-        }, 0);
-    }, true);
+    /* The user ended the connection, or the tries to get it back. */
+    B.onUserDisconnect = function () {
+        root.clearTimeout(attachTimer);
+        if (pending) {
+            const waiting = pending;
+            pending = null;
+            waiting.reject(new Error('Disconnect was pressed.'));
+        }
+        if (state.phase !== 'IDLE') host.disconnect();
+    };
 
     root.document.addEventListener('DOMContentLoaded', function () {
+        /* setup.js has set the tab up by now. */
+        const devices = remembered();
+        if (devices) devices.onChange(pushCodes);
         pushCodes();
         const panel = root.document.getElementById('panel-x8bt');
         if (panel) {

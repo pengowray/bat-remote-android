@@ -11,7 +11,8 @@ by a connection the app owns:
 - The app connects to the X8's AK-BT1 adapter and holds the connection in a foreground
   service, shown as a notification with the connection's state, the recorder's state, and
   Record, Stop and Disconnect buttons. Record and Stop there do what the page's buttons do,
-  with the location and headphones choice the page last sent.
+  with the location and headphones choice the page last sent. On a locked phone Android
+  asks for the phone to be unlocked before Record or Stop is sent; Disconnect needs no unlock.
 - After a drop it connects again by itself until Disconnect is pressed, in the app or in
   the notification, and unlocks the X8 with the Remote code the page holds for it.
 - While the page is hidden it gets no packets, and the detections and waterfall are turned
@@ -50,7 +51,7 @@ Only a real X8 can show:
 - How soon the adapter can be reached after a drop. The app tries three times, 15 s each,
   then waits up to 2 min for Android to connect when it hears the X8, and repeats with
   the wait doubling up to 10 min.
-- Record and Stop from the notification, with the screen locked too.
+- Record and Stop from the notification, and that a locked phone asks to be unlocked first.
 - The reason for the app: the connection kept for 30 min with the screen off, and a
   reconnect with the unlock after walking out of range and back, screen off.
 - How much battery the connection uses with the screen off. The X8 sends its status twice a
@@ -115,16 +116,18 @@ Open by default, add remote.oversample.com.
 | Connection log screen | `LogActivity.kt` |
 | The page's side: replaces `X8Bluetooth.connect` | `app/src/main/assets/page/x8_bt_native.js` |
 
-The page's tab (`x8_bt_tab.js`) is unchanged, and `x8_bt_native.js` has three places that
-depend on how the tab is written today. They are marked in that file:
+`x8_bt_native.js` uses three hooks that the page's tab (`x8_bt_tab.js`) has for a host
+that keeps the connection itself. The build fails if the page's copy lacks one of them
+(the page needs commit a44defe or later):
 
-- A press of the tab's button that neither starts a connection nor ends one is taken as
-  Disconnect, because the tab calls nothing when Disconnect is pressed during a reconnect.
-- A connection the app holds with no tab attached (after the page is loaded again) is
-  attached by pressing the tab's button, and only while its label is "Connect to X8".
-- The Remote codes are read from the `x8-devices` entry of the page's storage.
-
-A hook in the tab for each of these would be sturdier; see Follow-ups.
+- `X8Bluetooth.onUserDisconnect()` is called when the user ends the connection, or the
+  tries to get it back, with Disconnect or by choosing another X8. Only this ends the app's
+  connection. The tab also ends a connection by itself when the X8 is slow to answer; in
+  the app that only detaches the tab.
+- `X8BluetoothTab.attach()` has the tab take a connection the app already holds, for
+  example after the page is loaded again.
+- `X8BluetoothTab.devices` is the page's list of remembered X8s. The Remote codes are read
+  from it and sent to the app at each change.
 
 Never written to an X8, whatever the page sends: payload commands 0x50 to 0x57 (upload and
 firmware update) and a payload whose length field is not its real length, which covers the
@@ -137,8 +140,6 @@ firmware update) and a payload whose length field is not its real length, which 
 ## Follow-ups
 
 - Run it on a phone and with the X8, and fix what that shows.
-- Hooks in `x8_bt_tab.js` for a host that owns the connection, replacing the three
-  dependencies above.
 - While the page is hidden, ask the X8 to stop sending (TASCAM's app does, with output off),
   if the battery use turns out high. The notification would then not follow the recorder.
 - Update the bundled page from remote.oversample.com without a new APK.

@@ -95,13 +95,15 @@ class LinkService : Service() {
                 context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            fun button(request: Int, action: String, label: Int) = Notification.Action.Builder(
+            /* `unlocked`: on the lock screen Android asks for the phone to be unlocked before
+               the button acts, so a press in a pocket cannot start or end a take. */
+            fun button(request: Int, action: String, label: Int, unlocked: Boolean = false) = Notification.Action.Builder(
                 null, context.getString(label),
                 PendingIntent.getService(
                     context, request, Intent(context, LinkService::class.java).setAction(action),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
                 )
-            ).build()
+            ).setAuthenticationRequired(unlocked).build()
             val (title, text) = lines(context, state)
             val builder = Notification.Builder(context, CHANNEL)
             /* Record and Stop are offered as the page offers them: Record while stopped or
@@ -109,8 +111,8 @@ class LinkService : Service() {
                under way, or while the X8 has not let the connection in. */
             val underWay = state.command != null && state.command.fault == null
             val idle = state.phase == Phase.READY && state.lock == Lock.OPEN && !underWay
-            if (idle && (state.recorder == Recorder.STOPPED || state.recorder == Recorder.STANDBY)) builder.addAction(button(2, ACTION_RECORD, R.string.record))
-            if (idle && (state.recorder == Recorder.RECORDING || state.recorder == Recorder.STANDBY)) builder.addAction(button(3, ACTION_STOP, R.string.stop))
+            if (idle && (state.recorder == Recorder.STOPPED || state.recorder == Recorder.STANDBY)) builder.addAction(button(2, ACTION_RECORD, R.string.record, unlocked = true))
+            if (idle && (state.recorder == Recorder.RECORDING || state.recorder == Recorder.STANDBY)) builder.addAction(button(3, ACTION_STOP, R.string.stop, unlocked = true))
             return builder
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)

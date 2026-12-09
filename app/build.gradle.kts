@@ -112,6 +112,10 @@ val copyChimePage = tasks.register("copyChimePage") {
         val found = anchor.findAll(html).toList()
         if (found.size != 1) throw GradleException("index.html has ${found.size} script tags for setup.js; the build needs exactly one, to put x8_bt_native.js before it.")
         if (!html.contains("""<script src="x8_bt_tab.js""")) throw GradleException("index.html has no script tag for x8_bt_tab.js.")
+        val tab = File(chimeDir, "x8_bt_tab.js").readText()
+        listOf("B.onUserDisconnect", "X8BluetoothTab.attach = ", "X8BluetoothTab.devices = ").forEach { hook ->
+            if (!tab.contains(hook)) throw GradleException("x8_bt_tab.js in $chimeDir has no \"$hook\", which x8_bt_native.js needs. The page is older than commit a44defe.")
+        }
         index.writeText(html.replaceRange(found[0].range, """<script src="x8_bt_native.js"></script>""" + "\n" + found[0].value))
         File(out, "page-commit.txt").writeText(commit.get() + "\n")
     }

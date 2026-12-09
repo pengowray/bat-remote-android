@@ -22,15 +22,19 @@ const during = (phase) => ({ ...idle, phase, address: ADDRESS });
 /* A page with the bridge loaded and a stub app. `calls` lists what the bridge asked of the app. */
 function page(start = idle, stored = null) {
     const calls = [];
-    const kept = new Map();
-    if (stored) kept.set('x8-devices', JSON.stringify(stored));
     const listeners = {};
-    const button = { textContent: 'Connect to X8', clicks: 0, closest: (selector) => selector === '#bt-connect' ? button : null };
-    button.click = () => { button.clicks += 1; (listeners.click || []).slice().forEach((listener) => listener({ target: button })); };
-    class Storage {
-        getItem(key) { return kept.has(key) ? kept.get(key) : null; }
-        setItem(key, value) { kept.set(key, String(value)); }
-    }
+    /* The tab's hooks (x8_bt_tab.js): its list of remembered X8s, and attach(). */
+    let list = stored || { devices: [], selected: null };
+    const changed = [];
+    const tab = {
+        attached: 0,
+        attach: () => { tab.attached += 1; },
+        devices: {
+            list: () => list.devices.slice(),
+            selected: () => list.devices.find((device) => device.id === list.selected) || null,
+            onChange: (listener) => changed.push(listener)
+        }
+    };
     let state = start;
     const host = {
         adapterOn: () => true,
@@ -43,22 +47,26 @@ function page(start = idle, stored = null) {
         openLog: () => calls.push(['openLog'])
     };
     Object.assign(globalThis, {
-        X8NativeHost: host, Storage, localStorage: new Storage(), X8NativePage: undefined,
+        X8NativeHost: host, X8NativePage: undefined, X8BluetoothTab: tab,
         document: {
             hidden: false,
             addEventListener: (name, listener) => { (listeners[name] = listeners[name] || []).push(listener); },
-            getElementById: (id) => id === 'bt-connect' ? button : null
+            getElementById: () => null
         }
     });
+    delete B.onUserDisconnect;
     vm.runInThisContext(nativeSource, { filename: 'x8_bt_native.js' });
+    (listeners.DOMContentLoaded || []).forEach((listener) => listener());
     const P = globalThis.X8NativePage;
     const events = [];
     const handlers = { packet: (parsed) => events.push(parsed.type), disconnected: () => events.push('disconnected') };
     return {
-        calls, events, handlers, button, P,
+        calls, events, handlers, tab, P,
         set: (next) => { state = next; P.state(next); },
-        /* An event of the user's on the page, with the tab's handler for it. */
-        fire: (name, tabHandler) => { (listeners[name] || []).forEach((listener) => listener({ target: {} })); tabHandler(); },
+        /* The page's list of X8s changes. */
+        remember: (next) => { list = next; changed.forEach((listener) => listener()); },
+        /* What the tab does when the user ends the connection (disconnect() in x8_bt_tab.js). */
+        userDisconnect: (link) => { if (link) link.disconnect(); B.onUserDisconnect(); },
         only: (name) => calls.filter((call) => call[0] === name)
     };
 }
@@ -174,9 +182,7 @@ test('packets reach the tab parsed, until the connection ends', async () => {
     const transport = '4452202000810000000000000000';
     p.P.packets([transport, transport]);
     assert.deepEqual(p.events, ['transport', 'transport']);
-    /* The tab's own handler for a press of Disconnect. */
-    document.addEventListener('click', () => link.disconnect());
-    p.button.click();
+    p.userDisconnect(link);
     assert.deepEqual(p.only('disconnect'), [['disconnect']]);
     p.P.packets([transport]);
     assert.deepEqual(p.events, ['transport', 'transport', 'disconnected']);
@@ -206,30 +212,21 @@ test('Disconnect pressed while the tab waits to reconnect ends the app\'s tries'
     await B.connect(p.handlers, { deviceId: ADDRESS });
     p.set(during('RECONNECTING'));
     const again = B.connect(p.handlers, { deviceId: ADDRESS, knownOnly: true });
-    /* The tab's own handler calls nothing of the bridge's here. */
-    p.button.click();
+    /* The tab has no connection to end here. */
+    p.userDisconnect(null);
     await assert.rejects(again, /Disconnect was pressed/);
     assert.deepEqual(p.only('disconnect'), [['disconnect']]);
 });
 
-test('a press that connects is not taken as Disconnect', async () => {
+test('the Remote codes go to the app when the list of X8s changes', async () => {
     const p = page();
-    document.addEventListener('click', () => { B.connect(p.handlers, { deviceId: ADDRESS }).catch(() => {}); });
-    p.button.click();
-    await tick();
-    assert.equal(p.only('disconnect').length, 0);
-    assert.equal(p.only('connect').length, 1);
-});
-
-test('the Remote codes go to the app when the list of X8s is saved', async () => {
-    const p = page();
-    localStorage.setItem('x8-devices', JSON.stringify({
+    const before = p.only('codes').length;
+    p.remember({
         devices: [{ id: 1, name: 'Mine', code: '493817', bluetoothId: ADDRESS, bluetoothName: 'Portacapture X8' }, { id: 2, name: 'New', code: '111111', bluetoothId: null }],
         selected: 2
-    }));
+    });
+    assert.equal(p.only('codes').length, before + 1);
     assert.deepEqual(p.only('codes').at(-1)[1], { selected: '111111', byAddress: { [ADDRESS]: '493817' } });
-    localStorage.setItem('something-else', '1');
-    assert.equal(p.only('codes').length, 1);
 });
 
 test('after a wrong code the tab gets the connection a second later', async () => {
@@ -244,23 +241,24 @@ test('after a wrong code the tab gets the connection a second later', async () =
     assert.equal(link.id, ADDRESS);
 });
 
-test('a connection the tab has not asked for is attached with the Connect button', async () => {
+test('a connection the tab has not asked for is given to the tab', async () => {
     const stored = { devices: [{ id: 1, name: 'Mine', code: '', bluetoothId: ADDRESS }], selected: 1 };
     const p = page(idle, stored);
     p.set(ready());
     await tick(2700);
-    assert.equal(p.button.clicks, 1);
-
-    const q = page(idle, stored);
-    q.button.textContent = 'Disconnect';
-    q.set(ready());
-    await tick(2700);
-    assert.equal(q.button.clicks, 0);
+    assert.equal(p.tab.attached, 1);
 
     const other = page(idle, { devices: [{ id: 1, name: 'Other', code: '', bluetoothId: '11:22:33:44:55:66' }], selected: 1 });
     other.set(ready());
     await tick(2700);
-    assert.equal(other.button.clicks, 0);
+    assert.equal(other.tab.attached, 0);
+
+    /* The user ended it meanwhile. */
+    const ended = page(idle, stored);
+    ended.set(ready());
+    ended.userDisconnect(null);
+    await tick(2700);
+    assert.equal(ended.tab.attached, 0);
 });
 
 test('the tab ending a connection by itself leaves the app\'s connection up', async () => {
@@ -279,7 +277,6 @@ test('the tab ending a connection by itself leaves the app\'s connection up', as
 test('choosing another X8 in the list ends the app\'s connection', async () => {
     const p = page(ready());
     const link = await B.connect(p.handlers, { deviceId: ADDRESS });
-    /* The tab ends the connection from the list's change event. */
-    p.fire('change', () => link.disconnect());
+    p.userDisconnect(link);
     assert.deepEqual(p.only('disconnect'), [['disconnect']]);
 });
