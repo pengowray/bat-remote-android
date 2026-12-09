@@ -277,12 +277,12 @@
         const panel = root.document.getElementById('panel-x8bt');
         if (panel) {
             const line = root.document.createElement('p');
-            const button = root.document.createElement('button');
-            button.type = 'button';
-            button.className = 'link-button';
-            button.textContent = 'Connection log';
-            button.addEventListener('click', function () { host.openLog(); });
-            line.append(button);
+            /* Rarely used, so a link like the ones above it and not a button. */
+            const link = root.document.createElement('a');
+            link.href = '#';
+            link.textContent = 'Connection log';
+            link.addEventListener('click', function (event) { event.preventDefault(); host.openLog(); });
+            line.append(link);
             panel.append(line);
         }
         if (state.phase === 'READY') attachLater();
