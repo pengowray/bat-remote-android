@@ -20,9 +20,10 @@ by a connection the app owns:
 
 Android 12 or later.
 
-## Status: not yet run on a phone
+## Status: starts on a phone, not yet connected to an X8
 
-Version 0.1 was built on 2026-12-10 with no phone attached and no X8.
+Version 0.1 was built on 2026-12-10. It was installed over USB on a Pixel 6a with Android 17,
+where the app starts and shows the page. Nothing else has been tried on the phone.
 
 Tested on the PC:
 
@@ -34,12 +35,15 @@ Tested on the PC:
 - The page's bridge script (`node --test tools/test_native.mjs`, 18 tests) with a stub of the app.
 - The APK builds, is signed, and holds the page. Android lint reports no errors.
 
-Not tested at all:
+- The bridge script with the page's real tab in headless Chromium, with `tools/fake_host.js`
+  standing in for the app (`node tools/browser_check_1.mjs` and `_2.mjs`, which need
+  Playwright): connect, a drop and the reconnect, a hidden page, Disconnect, a connection
+  the app made by itself, and the unlock after a drop with a Remote code set.
 
-- Anything on a phone: installing, the WebView showing the page, permissions, the list of
-  X8s, the notification, the connection log, location, the sound tabs' chimes.
-- The bridge script together with the real tab in a browser (`tools/preview.mjs` is there
-  for it).
+Not tested on the phone:
+
+- Permissions, the list of X8s, the notification, the connection log, location, the sound
+  tabs' chimes.
 
 Only a real X8 can show:
 
