@@ -20,10 +20,20 @@ by a connection the app owns:
 
 Android 12 or later.
 
-## Status: starts on a phone, not yet connected to an X8
+## Status: connects to an X8; the screen-off test has only begun
 
-Version 0.1 was built on 2026-12-10. It was installed over USB on a Pixel 6a with Android 17,
-where the app starts and shows the page. Nothing else has been tried on the phone.
+Version 0.1 was built on 2026-12-10 and installed over USB on a Pixel 6a with Android 17.
+
+Seen on that phone with an X8 (bat firmware, AK-BT1 adapter) on 2026-12-10:
+
+- The app starts and shows the page. Bluetooth and notification permissions were asked for and given.
+- Connect to X8 reached the X8 on the third try, 12 s after the press. The first two tries
+  ended with Bluetooth status 147 after 6 s and 2.5 s.
+- The adapter gave a packet size (MTU) of 247. Android did not ask to pair.
+- The page got the Remote code from the X8 and unlocked with it. The notification showed
+  "Connected to X8", "Stopped", and the Record and Disconnect buttons.
+- With the screen off for 3 min the connection stayed up. The phone was on USB power, which
+  keeps Android from its deeper sleep, so this is not yet the test on battery.
 
 Tested on the PC:
 
