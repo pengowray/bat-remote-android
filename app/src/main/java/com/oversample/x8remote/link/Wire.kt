@@ -146,6 +146,8 @@ object Packets {
     const val KIND_FROM_X8 = 0x20
     const val BAT_STATUS = 0x4240
     const val BAT_COMMAND = 0x4241
+    /** Power off (bat firmware B317). The X8's answer has 1 at offset 6 when it took it. */
+    const val BAT_POWER_OFF = 0x4250
     const val BAT_LOCATION = 0x4242
     const val BAT_UNLOCK = 0x4243
     const val BAT_STREAM = 0x4244

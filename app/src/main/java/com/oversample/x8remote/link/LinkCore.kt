@@ -86,6 +86,8 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
     private var opening: ((ByteArray) -> Boolean)? = null
     private var streamBits = 0
     private var lastUnlockTime = 0L
+    /* When the X8 answered that it took Power off, or null. */
+    private var powerOffAt: Long? = null
 
     /* Record and Stop from the notification. */
     private val take = TakeCommands(
@@ -254,6 +256,10 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
                 /* A failed command's line gives way to the recorder's new state. */
                 set(state.copy(recorder = Recorder.of(code), command = state.command?.takeIf { it.fault == null }))
             }
+            if (Packets.settingNumber(packet) == Packets.BAT_POWER_OFF && Packets.u8(packet, 3) == Packets.KIND_FROM_X8 && Packets.u8(packet, 6) == 1) {
+                events.log("The X8 took Power off")
+                powerOffAt = clock.wallMs()
+            }
             if (opening?.invoke(packet) == true) continue
             take.fromX8(packet)
             /* The page unlocks with a code typed or given later, and asks for the status
@@ -281,6 +287,17 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
     }
 
     fun radioDown(reason: String) {
+        /* The page's Power off: a drop within POWER_OFF_WAIT_MS of the X8 taking it is the
+           X8 turning off, so the app stops as after Disconnect and does not try again. A drop
+           later than that is an ordinary drop: the X8 stayed on. */
+        val off = powerOffAt
+        if (up && off != null && clock.wallMs() - off < POWER_OFF_WAIT_MS) {
+            events.log("Connection ended: the X8 powered off")
+            endConnection(reason)
+            noTimer()
+            set(LinkState(epoch = state.epoch))
+            return
+        }
         events.log(if (up) "Connection lost: $reason" else "Could not connect: $reason")
         endConnection(reason)
         connectFailed(reason)
@@ -340,6 +357,7 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         txCredits = 0
         rxCredits = 0
         streamBits = 0
+        powerOffAt = null
     }
 
     /** The radio is connected and both notifications are on. */
@@ -439,6 +457,8 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         const val CREDIT_WAIT_MS = 5000L
         const val FIRST_NOTIFICATION_MS = 2500L
         const val REPLY_WAIT_MS = 2000L
+        /* As POWER_OFF_WAIT_MS in x8_bt_tab.js. */
+        const val POWER_OFF_WAIT_MS = 10000L
         const val CONNECT_TRIES = 3
         const val DIRECT_WAIT_MS = 15000L
         const val DIRECT_STEPS = 3

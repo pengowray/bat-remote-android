@@ -212,6 +212,7 @@ private class FakeX8(private val clock: TestClock) : Radio {
                     }
                 }
             }
+            Packets.BAT_POWER_OFF -> fromX8(reply(packet, 0x20, 1))
             Packets.BAT_UNLOCK -> {
                 val time = (Packets.u16(packet, 6).toLong() shl 16) or Packets.u16(packet, 8).toLong()
                 val offset = Packets.u16(packet, 10).toShort().toInt()
@@ -479,6 +480,30 @@ class LinkCoreTest {
         s.clock.advance(5000)
         assertEquals(Phase.READY, s.core.state.phase)
         assertEquals(Recorder.STOPPED, s.core.state.recorder)
+    }
+
+    private fun powerOffPacket() = hexBytes("4452304142500100000000000000")
+
+    @Test fun aDropSoonAfterPowerOffStopsTheApp() {
+        val s = Setup().connect()
+        assertNull(s.send(powerOffPacket()))
+        s.clock.advance(3000)
+        val connects = s.x8.connects.size
+        s.x8.drop()
+        assertEquals(Phase.IDLE, s.core.state.phase)
+        assertNull(s.core.state.failure)
+        s.clock.advance(600_000)
+        assertEquals(connects, s.x8.connects.size)
+    }
+
+    @Test fun aDropLongAfterPowerOffIsAnOrdinaryDrop() {
+        val s = Setup().connect()
+        assertNull(s.send(powerOffPacket()))
+        s.clock.advance(11_000)
+        s.x8.drop()
+        assertEquals(Phase.RECONNECTING, s.core.state.phase)
+        s.clock.advance(5000)
+        assertEquals(Phase.READY, s.core.state.phase)
     }
 
     @Test fun bluetoothOffAndOn() {

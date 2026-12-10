@@ -58,7 +58,7 @@ out of range.
 
 Tested on the PC:
 
-- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 40 tests): framing and
+- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 42 tests): framing and
   the Remote code's check against vectors made from the page's own JavaScript and the example
   in the firmware's `docs/BLUETOOTH.md`; credits; one send as one write; the unlock after each
   connect; a wrong code sent once; reconnecting for hours while the X8 is away; Bluetooth
@@ -167,6 +167,10 @@ that keeps the connection itself. The build fails if the page's copy lacks one o
   example after the page is loaded again.
 - `X8BluetoothTab.devices` is the page's list of remembered X8s. The Remote codes are read
   from it and sent to the app at each change.
+
+Power off (bat firmware B317) is sent by the page. When the X8 answers that it took it and
+the connection then ends within 10 s, the app stops as after Disconnect and does not try to
+connect again. A drop later than that is treated as an ordinary drop, because the X8 stayed on.
 
 Never written to an X8, whatever the page sends: payload commands 0x50 to 0x57 (upload and
 firmware update) and a payload whose length field is not its real length, which covers the
