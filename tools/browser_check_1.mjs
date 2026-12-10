@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { execSync } from 'node:child_process';
 const groot = execSync('npm root -g').toString().trim();
 const { chromium } = createRequire(groot + '/')('playwright');
-const server = spawn('node', ['/home/pengo/sync/dropbox/projects/batchi-chime-android/tools/preview.mjs', '8746'], { stdio: 'ignore' });
+const server = spawn('node', [new URL('preview.mjs', import.meta.url).pathname, '8746'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 const out = [];
 const log = (...a) => { console.log(...a); };
@@ -23,7 +23,7 @@ try {
     await page.waitForTimeout(3500);
     log('2 after connect:', await label(), '//', await head());
     log('  calls:', await calls());
-    await page.screenshot({ path: 'connected.png' });
+    await page.screenshot({ path: 'build/browser-check-connected.png' });
     await page.evaluate(() => FakeX8.drop());
     await page.waitForTimeout(600);
     log('3 after drop:', await label(), '//', await head());
@@ -53,6 +53,6 @@ try {
     log('10 3 s later (must stay disconnected):', await label());
     log('  calls:', await calls());
     log('errors:', JSON.stringify(errors));
-    await page.locator('#panel-x8bt').screenshot({ path: 'panel.png' }).catch(() => {});
+    await page.locator('#panel-x8bt').screenshot({ path: 'build/browser-check-panel.png' }).catch(() => {});
     await browser.close();
 } finally { server.kill(); }

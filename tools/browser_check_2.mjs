@@ -1,7 +1,7 @@
 import { spawn, execSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright');
-const server = spawn('node', ['/home/pengo/sync/dropbox/projects/batchi-chime-android/tools/preview.mjs', '8746'], { stdio: 'ignore' });
+const server = spawn('node', [new URL('preview.mjs', import.meta.url).pathname, '8746'], { stdio: 'ignore' });
 await new Promise((r) => setTimeout(r, 800));
 try {
     const browser = await chromium.launch();
