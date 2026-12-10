@@ -20,7 +20,7 @@ by a connection the app owns:
 
 Android 12 or later.
 
-## Status: keeps the X8 connection with the screen off, on battery; reconnecting not yet tried
+## Status: keeps the X8 connection with the screen off, on battery, and reconnects after the X8 is turned off and on
 
 Version 0.1 was built on 2026-12-10 and installed over USB on a Pixel 6a with Android 17.
 
@@ -43,12 +43,19 @@ Seen on that phone with an X8 (bat firmware, AK-BT1 adapter) on 2026-12-10:
   in the battery history). The connection log has no drop, and the notification still read
   "Connected to X8". The battery went from 100% to 99%.
 
-Not yet tried with the X8: Record and Stop from the notification, a reconnect after a drop
-or after walking out of range, and the sound tabs.
+- A reconnect with the screen off, on battery: the X8 was turned off at 12:07:02 and on
+  again a minute later. The app made three tries, then waited for Android to hear the X8,
+  and was connected and unlocked at 12:08:26. The notification then read "Recorder state
+  not known yet", because a hidden page asks the X8 for nothing. Since then the app asks
+  for the recorder's state itself after a reconnect while the page is hidden (not yet seen
+  on the X8).
+
+Not yet tried with the X8: Record and Stop from the notification, a reconnect after walking
+out of range, and the sound tabs.
 
 Tested on the PC:
 
-- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 39 tests): framing and
+- The link code in plain Kotlin (`./gradlew :app:testDebugUnitTest`, 40 tests): framing and
   the Remote code's check against vectors made from the page's own JavaScript and the example
   in the firmware's `docs/BLUETOOTH.md`; credits; one send as one write; the unlock after each
   connect; a wrong code sent once; reconnecting for hours while the X8 is away; Bluetooth

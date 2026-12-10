@@ -181,6 +181,9 @@ object Packets {
     /** One press of a recorder button. TASCAM's app sends the same numbers. HOME also stops. */
     const val BUTTON_HOME = 0x08
     const val BUTTON_REC = 0x0b
+    /** Asks what the recorder is doing. The page's start-up requests begin with the same packet. */
+    fun transportStatus() = packet(CLASS_STATUS, KIND_GET, 0x00)
+
     fun pressButton(number: Int) = packet(0x10, KIND_SET, 0, number)
 
     /** The bat firmware's commands and their results (docs/BLUETOOTH.md, "Results"). */

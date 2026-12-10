@@ -193,6 +193,9 @@ private class FakeX8(private val clock: TestClock) : Radio {
 
     private fun answer(packet: ByteArray) {
         if (silent) return
+        if (packet.contentEquals(Packets.transportStatus())) {
+            return fromX8(hexBytes("445220200000000000000000000000000000").also { it[5] = transport.toByte() })
+        }
         val number = Packets.settingNumber(packet)
         if (stock && number in 0x4240..0x424f) return fromX8(reply(packet, 0xa5))
         when (number) {
@@ -465,6 +468,17 @@ class LinkCoreTest {
         assertEquals(Cobs.frame(Packets.batStream(3)).hex(), s.x8.fifoWrites.last().hex())
         s.x8.fromX8(hex("44522020001000000000000000000000"))
         assertEquals(shown + 1, transports())
+    }
+
+    @Test fun afterAReconnectWithThePageHiddenTheRecordersStateIsAskedFor() {
+        val s = Setup().connect()
+        s.core.pageShown(false)
+        s.clock.advance(100)
+        s.x8.drop()
+        assertEquals(Recorder.UNKNOWN, s.core.state.recorder)
+        s.clock.advance(5000)
+        assertEquals(Phase.READY, s.core.state.phase)
+        assertEquals(Recorder.STOPPED, s.core.state.recorder)
     }
 
     @Test fun bluetoothOffAndOn() {

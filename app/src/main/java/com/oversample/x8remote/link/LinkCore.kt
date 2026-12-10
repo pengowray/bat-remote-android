@@ -424,6 +424,9 @@ class LinkCore(private val radio: Radio, private val clock: Clock, private val e
         wasReady = true
         step = 0
         set(state.copy(phase = Phase.READY, lock = lock, epoch = state.epoch + 1, failure = null, command = null))
+        /* A page that is shown asks for the recorder's state when it gets the connection.
+           While the page is hidden nothing would, and the notification would not know it. */
+        if (!pageShown && lock == Lock.OPEN) enqueueFifo(listOf(Packets.transportStatus())) {}
     }
 
     fun record() = take.record()
