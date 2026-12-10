@@ -50,12 +50,11 @@ Seen on that phone with an X8 (bat firmware, AK-BT1 adapter) on 2026-12-10:
   for the recorder's state itself after a reconnect while the page is hidden (not yet seen
   on the X8).
 
-- The Tascam X8 (sound) tab: Set X8 clock played its chime from the app (Android listed the
-  app's audio player as started, media volume 13 of 25). Whether the X8 heard it is not known:
-  the X8 was on its LAUNCHER, and it listens only with BAT DETECTOR open.
+- The Tascam X8 (sound) tab: a listening mode chime played from the app changed the mode
+  on the X8 (BAT DETECTOR open, phantom power on for inputs 3 and 4).
 
 Not yet tried with the X8: Record and Stop from the notification, a reconnect after walking
-out of range, and a chime that the X8 answers.
+out of range.
 
 Tested on the PC:
 
