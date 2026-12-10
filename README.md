@@ -20,7 +20,7 @@ by a connection the app owns:
 
 Android 12 or later.
 
-## Status: connects to an X8 and keeps the connection with the screen off, on USB power
+## Status: keeps the X8 connection with the screen off, on battery; reconnecting not yet tried
 
 Version 0.1 was built on 2026-12-10 and installed over USB on a Pixel 6a with Android 17.
 
@@ -37,8 +37,14 @@ Seen on that phone with an X8 (bat firmware, AK-BT1 adapter) on 2026-12-10:
   The phone was on USB power, which keeps Android from its deeper sleep, so this is not yet
   the test on battery.
 
+- On battery, with bat firmware B316: Connect to X8 reached the X8 at the first try in 2 s,
+  and the app unlocked it with the stored Remote code. The screen was then off from 11:07 to
+  12:01 (54 min), and for 52 min of that Android was in its deepest sleep (`device_idle=full`
+  in the battery history). The connection log has no drop, and the notification still read
+  "Connected to X8". The battery went from 100% to 99%.
+
 Not yet tried with the X8: Record and Stop from the notification, a reconnect after a drop
-or after walking out of range, the same on battery, and the sound tabs.
+or after walking out of range, and the sound tabs.
 
 Tested on the PC:
 
@@ -79,6 +85,7 @@ Only a real X8 can show:
 When something goes wrong, the Connection log (the button at the bottom of the X8 Bluetooth
 tab) has each try, drop, unlock and change of state. Copy log puts it on the clipboard.
 With the phone on USB, `adb logcat -s BatRemote` shows the same lines as they happen.
+Android's wireless debugging works for this too, but the phone turns it off while it sleeps, so read the log after waking the phone.
 
 ## Build
 
