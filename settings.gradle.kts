@@ -11,5 +11,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "batchi-chime-android"
+rootProject.name = "bat-remote-android"
 include(":app")
