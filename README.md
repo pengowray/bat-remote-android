@@ -1,6 +1,6 @@
 # Bat Remote for Android
 
-An Android app that shows the phone page of [batchi-chime](../batchi-chime) (remote.oversample.com)
+An Android app that shows the phone page of [bat-remote](../batchi-remote) (remote.oversample.com)
 and keeps the Bluetooth connection to a TASCAM Portacapture X8 while the phone's screen is
 off or the app is in the background. In Chrome the page loses the connection each time it
 is hidden.
@@ -100,9 +100,9 @@ Android's wireless debugging works for this too, but the phone turns it off whil
 ## Build
 
 Needs JDK 17, the Android SDK (platform 36) and node. `local.properties` holds
-`sdk.dir=/path/to/Android/Sdk`. The page is copied from `../batchi-chime` at build time;
+`sdk.dir=/path/to/Android/Sdk`. The page is copied from `../batchi-remote` at build time;
 `chime.dir=/path` in `local.properties` names another folder. The build adds one script tag
-to the copy of `index.html` and changes nothing in batchi-chime.
+to the copy of `index.html` and changes nothing in bat-remote.
 
 ```bash
 tools/release.sh

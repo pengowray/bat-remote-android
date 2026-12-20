@@ -1,7 +1,7 @@
 package com.oversample.x8remote.link
 
 /* What goes over the air to and from an X8: packets, frames and the Remote code's check.
-   Ported from the phone page's x8_bt.js and x8_remote.js (batchi-chime); the protocol is in
+   Ported from the phone page's x8_bt.js and x8_remote.js (bat-remote); the protocol is in
    docs/BLUETOOTH.md of the firmware repository. Plain Kotlin, tested on the PC. */
 
 object Cobs {

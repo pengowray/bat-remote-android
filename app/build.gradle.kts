@@ -11,9 +11,9 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 
-/* The phone page's folder (the batchi-chime repository). `chime.dir` in local.properties
+/* The phone page's folder (the bat-remote repository). `chime.dir` in local.properties
    names another place. */
-val chimeDir = file(localProperties.getProperty("chime.dir") ?: "${rootProject.projectDir}/../batchi-chime")
+val chimeDir = file(localProperties.getProperty("chime.dir") ?: "${rootProject.projectDir}/../batchi-remote")
 
 /* The signing key is kept outside the repository. Without the file, release builds are
    left unsigned. */

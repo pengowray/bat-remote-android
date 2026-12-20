@@ -1,11 +1,11 @@
 /* Writes the test vectors of the Kotlin link code from the phone page's own JavaScript:
-   node tools/make_vectors.mjs [path to batchi-chime] > app/src/test/resources/vectors.txt
+   node tools/make_vectors.mjs [path to bat-remote] > app/src/test/resources/vectors.txt
    Each line is a name, then hex fields separated by spaces. */
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import path from 'node:path';
 
-const chime = process.argv[2] || path.join(import.meta.dirname, '..', '..', 'batchi-chime');
+const chime = process.argv[2] || path.join(import.meta.dirname, '..', '..', 'batchi-remote');
 for (const file of ['x8_remote.js', 'x8_bt.js']) vm.runInThisContext(readFileSync(path.join(chime, file), 'utf8'), { filename: file });
 const B = globalThis.X8Bluetooth;
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('') || '-';

@@ -1,6 +1,6 @@
 /* Tests app/src/main/assets/page/x8_bt_native.js with a stub of the app (X8NativeHost):
    node --test tools/test_native.mjs
-   The phone page's x8_bt.js is read from ../batchi-chime, or from the folder in CHIME_DIR. */
+   The phone page's x8_bt.js is read from ../batchi-remote, or from the folder in CHIME_DIR. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +8,7 @@ import vm from 'node:vm';
 import path from 'node:path';
 
 const here = import.meta.dirname;
-const chime = process.env.CHIME_DIR || path.join(here, '..', '..', 'batchi-chime');
+const chime = process.env.CHIME_DIR || path.join(here, '..', '..', 'batchi-remote');
 for (const file of ['x8_remote.js', 'x8_bt.js']) vm.runInThisContext(readFileSync(path.join(chime, file), 'utf8'), { filename: file });
 const B = globalThis.X8Bluetooth;
 const nativeSource = readFileSync(path.join(here, '..', 'app', 'src', 'main', 'assets', 'page', 'x8_bt_native.js'), 'utf8');

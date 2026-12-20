@@ -1,13 +1,13 @@
 /* Serves the phone page as the app bundles it, with tools/fake_host.js in place of the app,
    for trying x8_bt_native.js in a desktop browser:
      node tools/preview.mjs [port]      then open http://localhost:8745/?fake-x8=locked#x8bt
-   The page's files come from ../batchi-chime, or from the folder in CHIME_DIR. */
+   The page's files come from ../batchi-remote, or from the folder in CHIME_DIR. */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const here = import.meta.dirname;
-const chime = process.env.CHIME_DIR || path.join(here, '..', '..', 'batchi-chime');
+const chime = process.env.CHIME_DIR || path.join(here, '..', '..', 'batchi-remote');
 const port = Number(process.argv[2]) || 8745;
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.txt': 'text/plain; charset=utf-8' };
 const own = {

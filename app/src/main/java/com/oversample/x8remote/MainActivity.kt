@@ -24,7 +24,7 @@ import com.oversample.x8remote.link.LinkState
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** The phone page (batchi-chime) in a WebView. The page's Web Bluetooth is replaced by
+/** The phone page (bat-remote) in a WebView. The page's Web Bluetooth is replaced by
     x8_bt_native.js, which talks to LinkHub through the `X8NativeHost` object below. */
 class MainActivity : Activity(), LinkHub.Page {
     private lateinit var web: WebView
