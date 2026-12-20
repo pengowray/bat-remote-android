@@ -112,7 +112,7 @@ That runs both sets of tests and writes `dist/bat-remote-0.1.apk` and
 `dist/bat-remote-0.1.aab`. The app has no native code, so the one APK runs on arm64 phones
 and every other kind; the `.aab` is the bundle an app store takes.
 
-The signing key is outside the repository: `~/.config/batchi-chime-android/release.keystore`,
+The signing key is outside the repository: `~/.config/batchi-remote-android/release.keystore`,
 with its password in `keystore.properties` beside it. Keep a copy of both. An update signed
 with another key does not install over the app; the app has to be removed first, which
 also removes the page's remembered X8s. Without the file the release build is unsigned.

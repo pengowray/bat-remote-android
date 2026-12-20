@@ -19,7 +19,7 @@ val chimeDir = file(localProperties.getProperty("chime.dir") ?: "${rootProject.p
    left unsigned. */
 val keystoreFile = file(
     localProperties.getProperty("keystore.properties")
-        ?: "${System.getProperty("user.home")}/.config/batchi-chime-android/keystore.properties"
+        ?: "${System.getProperty("user.home")}/.config/batchi-remote-android/keystore.properties"
 )
 val keystoreProperties = Properties().apply {
     if (keystoreFile.exists()) keystoreFile.inputStream().use { load(it) }
